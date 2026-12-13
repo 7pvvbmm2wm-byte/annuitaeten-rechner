@@ -156,6 +156,14 @@
 <section class="card primary"><h2>Deine Finanzierung</h2><div class="eyecap">Monatliche Annuität</div><div class="big" id="monthly">–</div><div class="smallunder">Konstante anfängliche Monatsrate (ohne Sondertilgung)</div>
 <div class="topstats"><div class="topstat"><span>Darlehensbetrag</span><strong id="loanTop">–</strong></div><div class="topstat"><span>Finanzierung / Kaufpreis</span><strong id="ltv">–</strong></div><div class="topstat"><span>Eigenkapital</span><strong id="equityTop">–</strong></div></div>
 </section>
+<details class="card" id="supportPilot">
+<summary>Rechner freiwillig unterstützen</summary>
+<p>Hilf dabei, einen Vergleich mehrerer Finanzierungen mit CSV-Export zu entwickeln. Der Rechner und die Schnittstelle bleiben kostenlos.</p>
+<p id="supportPaymentStatus">Der Pilot wird vorbereitet. Beiträge sind derzeit noch nicht möglich.</p>
+<p id="supportEuroRow" hidden><a id="supportEuroLink" rel="noopener noreferrer">3 € beitragen</a></p>
+<p id="supportCryptoRow" hidden>Vorgeschlagener Beitrag für Agenten: 1 USDC auf Base an <code id="supportWallet" style="overflow-wrap:anywhere"></code>.</p>
+<p><a href="https://annuitaeten-rechner.vercel.app/api/annuitaet">Kostenlose Schnittstelle für KI-Agenten</a></p>
+</details>
 <section class="card gone" id="investPanel" aria-labelledby="investTitle">
 <div class="section"><span class="dot">4</span><span id="investTitle">Kapitalanlage · Monatsüberschlag</span></div>
 <p class="sub">Darlehensrate und Zinsen werden aus dem bestehenden Rechner übernommen. Die Monatsübersicht zeigt Monat 1; das zusätzliche Dashboard bewertet das erste volle Vermietungsjahr.</p>
@@ -385,6 +393,8 @@
  </div>
 </section>
 </div>
+<script src="annuitaet.js"></script>
+<script src="unterstuetzung.js" defer></script>
 <script>
 (function(){
 'use strict';
@@ -444,27 +454,13 @@ function renderMarket(price,fullCost){
 
 function update(){
 const p=Object.fromEntries(inputs.map(x=>[x,v(x)]));
-const invalid=Object.values(p).some(x=>!Number.isFinite(x))||p.price<=0||Object.entries(p).some(([k,x])=>x<0)||(p.tax>100||p.notary>100||p.broker>100||p.equityPct>100||p.interest>50||p.repay>100||p.fixed<1||p.fixed>50||p.fixed%1!==0);
+const extra=Number(el('extra').value)||0;
+const invalid=!Annuitaet.valid(p,mode,extra);
 const w=el('warning');
 if(invalid){w.style.display='block';w.textContent='Bitte gültige Zahlen eingeben: Kaufpreis größer als 0, Prozente nicht negativ, Zinsbindung 1–50 ganze Jahre.';return}
-const costTax=p.price*p.tax/100,costNotary=p.price*p.notary/100,costBroker=p.price*p.broker/100,total=p.price+costTax+costNotary+costBroker;
-const own=mode==='euro'?p.equityEuro:total*p.equityPct/100,loan=Math.max(0,total-own),r=p.interest/1200,pay=loan*(p.interest+p.repay)/1200,extra=Number(el('extra').value)||0;
+const {costTax,costNotary,costBroker,total,own,loan,pay,years,months,points,fixBalance,fixInterest,interestPaid,done}=Annuitaet.calculate(p,mode,extra);
 w.style.display=own>total?'block':'none';
 if(own>total)w.textContent='Das Eigenkapital übersteigt die gesamten Kaufkosten; das Darlehen wird als 0 € angesetzt.';
-const years=[],months=[],points=[{x:0,b:loan,i:0}];let balance=loan,interestPaid=0,fixBalance=0,fixInterest=0,done=loan===0?0:null,yp=0,yi=0,yt=0,ye=0;
-for(let m=1;m<=12*100&&balance>0.005;m++){
-const interest=balance*r,regular=Math.min(pay,balance+interest),principal=Math.max(0,regular-interest);
-balance=Math.max(0,balance-principal);interestPaid+=interest;yp+=regular;yi+=interest;yt+=principal;
-let extraPayment=0;
-if(m%12===0&&balance>0){extraPayment=Math.min(extra,balance);balance-=extraPayment;yp+=extraPayment;yt+=extraPayment;ye+=extraPayment}
-months.push({m,p:regular+extraPayment,i:interest,t:principal,e:extraPayment,b:balance});
-if(m===p.fixed*12){fixBalance=balance;fixInterest=interestPaid}
-if(m%12===0||balance<=.005){years.push({y:Math.ceil(m/12),p:yp,i:yi,t:yt,e:ye,b:balance});points.push({x:m/12,b:balance,i:interestPaid});yp=0;yi=0;yt=0;ye=0}
-if(balance<=.005){done=m;break}
-}
-if(done!==null&&done<=p.fixed*12){fixBalance=0;fixInterest=interestPaid}
-else if(done===null&&p.fixed*12>0&&years.length<p.fixed){fixBalance=balance;fixInterest=interestPaid}
-if(loan===0){fixBalance=0;fixInterest=0}
 show('monthly',cents(pay));show('loanTop',money(loan));show('ltv',percent(loan/p.price*100));show('equityTop',money(own));
 show('remaining',money(fixBalance));show('fixedCaption','Nach '+p.fixed+' Jahren');show('interestFixed',money(fixInterest));
 show('interestTotal',done!==null?money(interestPaid):'–');
